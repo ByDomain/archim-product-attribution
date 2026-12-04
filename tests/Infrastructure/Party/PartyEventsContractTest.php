@@ -58,6 +58,7 @@ final class PartyEventsContractTest extends TestCase
     public function an_event_that_is_not_a_registration_is_refused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Not a registration of a party: public.party.role_added');
         RegisteredParty::fromPayload('public.party.role_added', ['id' => '3f8b1c9e-2a47-4d1e-9c0b-6a5f3e2d1c4b', 'version' => 2, 'registeredAt' => '2026-11-25T10:15:30+00:00']);
     }
 }

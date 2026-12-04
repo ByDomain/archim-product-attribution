@@ -19,6 +19,7 @@ use ArchIM\ProductAttribution\PublishedLanguage\ProductPartyLinkId;
 use ArchIM\ProductAttribution\PublishedLanguage\PublicEvent\ProductPartyLinkAdded as PublicProductPartyLinkAdded;
 use ArchIM\Validity;
 use Ecotone\Lite\Test\FlowTestSupport;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
@@ -224,4 +225,63 @@ final class ProductPartyLinkTest extends TestCase
     {
         return new \DateTimeImmutable($date);
     }
+
+    #[Test]
+    public function should_invalidate_a_link_from_its_first_instant_but_not_at_its_last(): void
+    {
+        $graph = new InMemoryProductPartyLinkGraph();
+        $graph->know($party = PartyId::random());
+        $graph->publish($refill = ProductId::text('refill-r7'), self::date(self::PUBLISHED_FROM));
+        $ecotone = ProductAttributionTestSupport::bootstrap(graph: $graph);
+        $links = ProductAttributionTestSupport::links($ecotone);
+        $validity = Validity::between(self::date(self::PUBLISHED_FROM), self::date('2027-12-31T23:59:59+00:00'));
+        $links->add(new AddProductPartyLink($atEnd = ProductPartyLinkId::random(), $refill, ProductPartyRole::manufacturer(), $party, self::date(self::AT), $validity));
+        $links->add(new AddProductPartyLink($atStart = ProductPartyLinkId::random(), $refill, ProductPartyRole::of(ProductPartyRole::IMPORTER), $party, self::date(self::AT), $validity));
+
+        $links->invalidate(new InvalidateProductPartyLink($atEnd, self::date('2027-12-31T23:59:59+00:00'), self::date(self::AT)));
+        $links->invalidate(new InvalidateProductPartyLink($atStart, self::date(self::PUBLISHED_FROM), self::date(self::AT)));
+
+        self::assertEquals(
+            [new ProductPartyLinkInvalidated($atStart, $refill, ProductPartyRole::of(ProductPartyRole::IMPORTER), $party, self::date(self::PUBLISHED_FROM), self::date(self::AT))],
+            self::recorded($ecotone, ProductPartyLinkInvalidated::class),
+            'the end it already has changes nothing; its start leaves a link of one instant',
+        );
+    }
+
+    #[Test]
+    public function should_limit_a_role_name_to_64_characters(): void
+    {
+        self::assertSame(64, \strlen(ProductPartyRole::of(str_repeat('a', 64))->name));
+
+        $this->expectExceptionMessage('A product–party role has at most 64 characters');
+        ProductPartyRole::of(str_repeat('a', 65));
+    }
+
+    #[Test]
+    public function should_take_a_limit_of_one(): void
+    {
+        self::assertNull(new LimitOfPartiesInRole(ProductPartyRole::manufacturer(), 1)->violationOf(
+            new ProposedProductPartyLink(ProductId::text('pen-p100'), ProductPartyRole::manufacturer(), PartyId::random(), Validity::always()),
+            new InMemoryProductPartyLinkGraph(),
+        ));
+    }
+
+    /** @return iterable<string, array{\Closure(): mixed, string}> */
+    public static function malformed_rules_provider(): iterable
+    {
+        yield 'no roles' => [static fn() => new RoleVocabulary(), 'A role vocabulary needs at least one role'];
+        yield 'limit of zero' => [static fn() => new LimitOfPartiesInRole(ProductPartyRole::manufacturer(), 0), 'The limit must be at least 1'];
+    }
+
+    /** @param \Closure(): mixed $make */
+    #[Test]
+    #[DataProvider('malformed_rules_provider')]
+    public function should_configure_the_customer_rules_with_at_least_one_role_and_a_limit_of_one(\Closure $make, string $reason): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($reason);
+
+        $make();
+    }
+
 }

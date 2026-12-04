@@ -116,20 +116,23 @@ final class ProductEventsContractTest extends TestCase
         self::assertSame(['2026-11-30T22:00:00.000000+00:00', '2026-12-31T23:00:00.000000+00:00'], [$relationship->validFrom, $relationship->validTo]);
     }
 
-    #[Test]
-    public function an_event_of_another_kind_is_refused(): void
+    /** @return iterable<string, array{\Closure(): mixed, string}> */
+    public static function other_kind_provider(): iterable
     {
-        foreach ([
-            static fn() => PublishedProductVersion::fromPayload(WithdrawnProduct::PRODUCT_TYPE, []),
-            static fn() => WithdrawnProduct::fromPayload(CompositionRelationship::ADDED, []),
-            static fn() => CompositionRelationship::fromPayload(PublishedProductVersion::PRODUCT_TYPE, []),
-        ] as $read) {
-            try {
-                $read();
-                self::fail('Refused');
-            } catch (\InvalidArgumentException) {
-                $this->addToAssertionCount(1);
-            }
-        }
+        yield 'withdrawal read as a version' => [static fn() => PublishedProductVersion::fromPayload(WithdrawnProduct::PRODUCT_TYPE, []), 'Not a published version of a definition: ' . WithdrawnProduct::PRODUCT_TYPE];
+        yield 'relationship read as a withdrawal' => [static fn() => WithdrawnProduct::fromPayload(CompositionRelationship::ADDED, []), 'Not a withdrawal of a definition: ' . CompositionRelationship::ADDED];
+        yield 'version read as a relationship' => [static fn() => CompositionRelationship::fromPayload(PublishedProductVersion::PRODUCT_TYPE, []), 'Not a relationship between products: ' . PublishedProductVersion::PRODUCT_TYPE];
     }
+
+    /** @param \Closure(): mixed $read */
+    #[Test]
+    #[DataProvider('other_kind_provider')]
+    public function an_event_of_another_kind_is_refused(\Closure $read, string $reason): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($reason);
+
+        $read();
+    }
+
 }
