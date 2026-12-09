@@ -10,7 +10,7 @@ use ArchIM\ProductAttribution\PublishedLanguage\RepublishablePublicEvents;
 
 /**
  * Product attribution's history for a consumer deployed after it published, Catalog first of all (ADR 0010): the
- * links. The runtime registers `republishable()` as the `RepublishableHistory` service.
+ * links. The runtime registers `republishable()` among the `RepublishableHistories` of its kernel.
  */
 final class ProductAttributionHistory
 {

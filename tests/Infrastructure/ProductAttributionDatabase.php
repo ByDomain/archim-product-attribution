@@ -9,7 +9,7 @@ use ArchIM\Messaging\Outbox\OutboxConfig;
 use ArchIM\Messaging\Outbox\PublicEventOutbox;
 use ArchIM\Messaging\Republication\PublicEventRepublication;
 use ArchIM\Messaging\Republication\RepublicationGateway;
-use ArchIM\Messaging\Republication\RepublishableHistory;
+use ArchIM\Messaging\Republication\RepublishableHistories;
 use ArchIM\Messaging\Republication\RepublishedPublicEventReceiver;
 use ArchIM\ProductAttribution\Fixtures\RecordingDistributedBus;
 use ArchIM\ProductAttribution\Infrastructure\Config\ProductAttributionConfig;
@@ -108,7 +108,7 @@ final class ProductAttributionDatabase
                 ProductPartyLinkDefiningPolicy::class => ProductPartyLinkPolicies::defaults(),
                 DbalConnectionFactory::class => $connectionFactory,
                 DistributedBus::class => $distributedBus,
-                RepublishableHistory::class => ProductAttributionHistory::republishable(),
+                RepublishableHistories::class => new RepublishableHistories(ProductAttributionHistory::republishable()),
             ],
             configuration: ServiceConfiguration::createWithDefaults()
                 ->withEnvironment('test')
