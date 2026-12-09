@@ -31,6 +31,7 @@ use ArchIM\ProductAttribution\PublishedLanguage\PartyId;
 use ArchIM\ProductAttribution\PublishedLanguage\ProductId;
 use ArchIM\ProductAttribution\PublishedLanguage\ProductPartyLinkGateway;
 use ArchIM\ProductAttribution\ReadModel\ProductAttributionQueriesGateway;
+use ArchIM\Testing\ShortReceiveTimeout;
 use Doctrine\DBAL\Connection;
 use Ecotone\Dbal\Configuration\DbalConfiguration;
 use Ecotone\Dbal\DbalConnection;
@@ -114,12 +115,12 @@ final class ProductAttributionDatabase
                 ->withEnvironment('test')
                 ->withServiceName('product_attribution')
                 ->withSkippedModulePackageNames(ModulePackageList::allPackagesExcept([ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::ASYNCHRONOUS_PACKAGE]))
-                ->withExtensionObjects([
+                ->withExtensionObjects(ShortReceiveTimeout::of([
                     DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true),
                     EventSourcingConfiguration::createWithDefaults(),
                     ...OutboxConfig::extensionObjects(),
                     ...ProductAttributionConfig::extensionObjects(),
-                ]),
+                ])),
             addInMemoryStateStoredRepository: false,
             addInMemoryEventSourcedRepository: false,
         );
