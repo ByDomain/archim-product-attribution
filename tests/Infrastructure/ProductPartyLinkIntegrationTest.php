@@ -212,6 +212,29 @@ final class ProductPartyLinkIntegrationTest extends TestCase
         $this->links($ecotone)->add($rejected);
     }
 
+    /** A link is read by its id as it was added, with its validity as it is now; an unknown id finds none. */
+    #[Test]
+    public function a_link_is_read_by_its_id_with_its_validity_now(): void
+    {
+        $ecotone = ProductAttributionDatabase::bootstrap();
+        ProductAttributionDatabase::knowParty($party = PartyId::random());
+        ProductAttributionDatabase::knowProduct($product = self::product(), self::PUBLISHED_FROM);
+        $link = $this->link($ecotone, $product, 'brand-owner', $party);
+        $this->link($ecotone, $product, 'manufacturer', $party);
+        $this->links($ecotone)->invalidate(new InvalidateProductPartyLink($link, self::date('2027-01-31T23:59:59.999999+00:00'), self::date(self::AT)));
+
+        $record = $this->queries($ecotone)->link($link);
+
+        self::assertNotNull($record);
+        self::assertTrue($record->linkId->equals($link));
+        self::assertSame($product->toArray(), $record->product->toArray());
+        self::assertSame('brand-owner', $record->role->name);
+        self::assertTrue($record->party->equals($party));
+        self::assertEquals(self::date(self::PUBLISHED_FROM), $record->validFrom);
+        self::assertEquals(self::date('2027-01-31T23:59:59.999999+00:00'), $record->validTo);
+        self::assertNull($this->queries($ecotone)->link(ProductPartyLinkId::random()));
+    }
+
     #[Test]
     public function every_public_event_leaves_through_the_outbox_as_its_schema_describes(): void
     {

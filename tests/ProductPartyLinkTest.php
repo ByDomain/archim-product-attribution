@@ -186,6 +186,8 @@ final class ProductPartyLinkTest extends TestCase
 
         self::assertSame(['type' => 'UUID', 'value' => $uuid], ProductId::fromArray(['type' => 'UUID', 'value' => $uuid])->toArray());
         self::assertTrue(ProductId::text($uuid)->equals(ProductId::of(ProductId::UUID, $uuid)), 'the same product whatever the type, as Product\'s events give only the value as `id`');
+        self::assertSame($uuid, ProductId::of(ProductId::UUID, strtoupper($uuid))->value, 'a UUID in lower case, as Product publishes it');
+        self::assertSame('Pen-P100', ProductId::text('Pen-P100')->value, 'a text as it is given');
         foreach ([['PART', 'pen'], ['TEXT', ''], ['UUID', 'pen-p100']] as [$type, $value]) {
             try {
                 ProductId::of($type, $value);

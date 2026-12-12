@@ -12,21 +12,15 @@ use ArchIM\Messaging\Republication\RepublicationGateway;
 use ArchIM\Messaging\Republication\RepublishableHistories;
 use ArchIM\Messaging\Republication\RepublishedPublicEventReceiver;
 use ArchIM\ProductAttribution\Fixtures\RecordingDistributedBus;
-use ArchIM\ProductAttribution\Infrastructure\Config\ProductAttributionConfig;
 use ArchIM\ProductAttribution\Infrastructure\Converter\ProductPartyLinkEventConverters;
 use ArchIM\ProductAttribution\Infrastructure\Converter\ProductPartyLinkIdConverter;
 use ArchIM\ProductAttribution\Infrastructure\Party\KnownParties;
 use ArchIM\ProductAttribution\Infrastructure\Product\Compositions;
 use ArchIM\ProductAttribution\Infrastructure\Product\KnownProducts;
-use ArchIM\ProductAttribution\Infrastructure\PublicEvent\ProductAttributionHistory;
 use ArchIM\ProductAttribution\Infrastructure\PublicEvent\ProductAttributionPublicEventTranslator;
 use ArchIM\ProductAttribution\Infrastructure\ReadModel\DbalProductAttributionQueries;
-use ArchIM\ProductAttribution\Infrastructure\ReadModel\DbalProductPartyLinkGraph;
 use ArchIM\ProductAttribution\Infrastructure\ReadModel\ProductPartyLinksProjection;
-use ArchIM\ProductAttribution\Policy\ProductPartyLinkDefiningPolicy;
-use ArchIM\ProductAttribution\Policy\ProductPartyLinkPolicies;
 use ArchIM\ProductAttribution\ProductPartyLink;
-use ArchIM\ProductAttribution\ProductPartyLinkGraph;
 use ArchIM\ProductAttribution\PublishedLanguage\PartyId;
 use ArchIM\ProductAttribution\PublishedLanguage\ProductId;
 use ArchIM\ProductAttribution\PublishedLanguage\ProductPartyLinkGateway;
@@ -47,8 +41,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Product attribution as it runs in its deployment, for the integration tests: the link stream in the PDO event store,
- * the synchronous read model of links (read by the defining policies through `DbalProductPartyLinkGraph`), the
- * receivers of Product's and Party's public events on the `product_attribution.product_events` and
+ * the synchronous read model of links, the ports, channels and history of `ProductAttributionAssembly`, the receivers
+ * of Product's and Party's public events on the `product_attribution.product_events` and
  * `product_attribution.party_events` DBAL channels, the public event outbox, all on one connection. The Distributed Bus
  * the outbox forwards to is recorded.
  */
@@ -81,6 +75,11 @@ final class ProductAttributionDatabase
         self::$previous?->createContext()->getDbalConnection()->close();
         $connectionFactory = self::$previous = new DbalConnectionFactory(self::databaseDsn());
         self::migrate();
+        $assembly = new ProductAttributionAssembly();
+        $ports = [];
+        foreach (array_keys($assembly->ports()) as $id) {
+            $ports[$id] = $assembly->port($id, $connectionFactory);
+        }
         $services = [
             new ProductPartyLinkEventConverters(),
             new ProductPartyLinkIdConverter(),
@@ -105,21 +104,20 @@ final class ProductAttributionDatabase
             ],
             containerOrAvailableServices: [
                 ...$services,
-                ProductPartyLinkGraph::class => new DbalProductPartyLinkGraph($connectionFactory),
-                ProductPartyLinkDefiningPolicy::class => ProductPartyLinkPolicies::defaults(),
+                ...$ports,
                 DbalConnectionFactory::class => $connectionFactory,
                 DistributedBus::class => $distributedBus,
-                RepublishableHistories::class => new RepublishableHistories(ProductAttributionHistory::republishable()),
+                RepublishableHistories::class => new RepublishableHistories($assembly->republishableHistory()),
             ],
             configuration: ServiceConfiguration::createWithDefaults()
                 ->withEnvironment('test')
-                ->withServiceName('product_attribution')
+                ->withServiceName($assembly->name())
                 ->withSkippedModulePackageNames(ModulePackageList::allPackagesExcept([ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::ASYNCHRONOUS_PACKAGE]))
                 ->withExtensionObjects(ShortReceiveTimeout::of([
                     DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true),
                     EventSourcingConfiguration::createWithDefaults(),
                     ...OutboxConfig::extensionObjects(),
-                    ...ProductAttributionConfig::extensionObjects(),
+                    ...$assembly->extensionObjects(),
                 ])),
             addInMemoryStateStoredRepository: false,
             addInMemoryEventSourcedRepository: false,
@@ -127,12 +125,12 @@ final class ProductAttributionDatabase
     }
 
     /**
-     * What the module's migration will do: the read model of links and the records of the products and parties the
-     * defining policies read exist before the first command or event.
+     * What the module's migration does (`ProductAttributionAssembly::schemaSql()`): the read model of links and the
+     * records of the products and parties the defining policies read exist before the first command or event.
      */
     public static function migrate(): void
     {
-        foreach ([...ProductPartyLinksProjection::schemaSql(), ...KnownProducts::schemaSql(), ...Compositions::schemaSql(), ...KnownParties::schemaSql()] as $statement) {
+        foreach (new ProductAttributionAssembly()->schemaSql() as $statement) {
             self::connection()->executeStatement($statement);
         }
     }

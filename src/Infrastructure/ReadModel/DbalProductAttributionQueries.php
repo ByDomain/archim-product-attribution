@@ -58,6 +58,14 @@ final readonly class DbalProductAttributionQueries
 
     public function __construct(private ConnectionFactory $connectionFactory) {}
 
+    #[QueryHandler(ProductAttributionQueriesGateway::LINK)]
+    public function link(#[Payload] ProductPartyLinkId $linkId): ?ProductPartyLinkRecord
+    {
+        $row = $this->connection()->fetchAssociative('SELECT * FROM ' . self::LINKS . ' WHERE link_id = CAST(:link AS uuid)', ['link' => (string) $linkId]);
+
+        return $row === false ? null : self::linkOf($row);
+    }
+
     /** @return list<ProductPartyLinkRecord> */
     #[QueryHandler(ProductAttributionQueriesGateway::PARTIES_OF_PRODUCT)]
     public function partiesOf(#[Payload] FindPartiesOfProduct $query, #[Reference] EcotoneClockInterface $clock): array
@@ -108,14 +116,20 @@ final readonly class DbalProductAttributionQueries
             ['subject' => $subject, 'at' => StoredValues::date($at), ...($role === null ? [] : ['role' => $role->name])],
         );
 
-        return array_map(static fn(array $row): ProductPartyLinkRecord => new ProductPartyLinkRecord(
+        return array_map(self::linkOf(...), $rows);
+    }
+
+    /** @param array{link_id: string, product_id_type: string, product_id: string, role: string, party_id: string, valid_from: ?string, valid_to: ?string} $row */
+    private static function linkOf(array $row): ProductPartyLinkRecord
+    {
+        return new ProductPartyLinkRecord(
             ProductPartyLinkId::ofString($row['link_id']),
             ProductId::of($row['product_id_type'], $row['product_id']),
             ProductPartyRole::of($row['role']),
             PartyId::ofString($row['party_id']),
             ReadModelConnection::toDate($row['valid_from']),
             ReadModelConnection::toDate($row['valid_to']),
-        ), $rows);
+        );
     }
 
     private function connection(): Connection

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ArchIM\ProductAttribution\ReadModel;
 
+use ArchIM\ProductAttribution\PublishedLanguage\ProductPartyLinkId;
 use Ecotone\Dbal\DbalTransaction\DbalTransaction;
 use Ecotone\Messaging\Attribute\BusinessMethod;
 use Ecotone\Messaging\Attribute\Parameter\Payload;
@@ -17,9 +18,14 @@ use Ecotone\Messaging\Attribute\Parameter\Payload;
 #[DbalTransaction]
 interface ProductAttributionQueriesGateway
 {
+    public const string LINK = 'product_attribution.read.link';
     public const string PARTIES_OF_PRODUCT = 'product_attribution.read.parties-of-product';
     public const string PRODUCTS_OF_PARTY = 'product_attribution.read.products-of-party';
     public const string PARTIES_OF_COMPONENTS = 'product_attribution.read.parties-of-components';
+
+    /** The link as it was added, with its validity now; null when there is none of this id. */
+    #[BusinessMethod(self::LINK)]
+    public function link(#[Payload] ProductPartyLinkId $linkId): ?ProductPartyLinkRecord;
 
     /**
      * Links stay when a definition is withdrawn (who manufactured a product remains a fact), so the result may hold a
