@@ -31,7 +31,7 @@ knowing the other: it keeps its own record of both from their public events.
 
 Apache License 2.0: see the `LICENSE` file.
 
-[using-a-module]: https://github.com/ByDomain/ArchIM/blob/master/docs/knowledge-base/engineering/using-a-module.md
+[using-a-module]: https://github.com/ByDomain/ArchIM/blob/master/docs/guides/using-a-module.md
 [card]: https://github.com/ByDomain/ArchIM/blob/master/docs/knowledge-base/target-model/contexts/product-attribution.md
 [contract]: https://github.com/ByDomain/ArchIM/tree/master/packages/product-attribution-contract
 [adr-0021]: https://github.com/ByDomain/ArchIM/blob/master/docs/adr/0021-product-attribution-module.md
